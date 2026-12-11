@@ -652,6 +652,14 @@ void SemanticSegmentationLayer::syncSegmConfPointcloudCb(const std::shared_ptr<c
 
 void SemanticSegmentationLayer::reset()
 {
+  // Fix (sim-eval): also drop the buffered observations. Before, only the grid was reset and the
+  // next updateBounds() re-painted every tile from the SegmentationBuffer, so clear_costmap did nothing.
+  for (auto& buffer : segmentation_buffers_)
+  {
+    buffer->lock();
+    buffer->getSegmentationTileMap()->clear();
+    buffer->unlock();
+  }
   resetMaps();
   marked_tiles_.clear();
   current_ = false;

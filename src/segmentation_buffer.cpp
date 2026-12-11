@@ -423,9 +423,13 @@ void SegmentationBuffer::bufferProjectedSegmentation(
   // (e.g. "rgb_camera_frame") and apply the repo's physical->optical axis
   // convention by hand, because that frame is NOT a REP-103 optical frame and
   // this robot's TF tree has no optical frame at all.
-  const bool have_optical_frame = !camera_optical_frame_.empty();
+  // Fix (sim-eval): an empty camera_optical_frame used to always apply opticalFromPhysical(), even when
+  // the CameraInfo frame is already a REP-103 optical frame (Isaac Sim, most drivers). The axes were then
+  // swapped twice and the LiDAR points landed on the wrong pixels. Treat "*optical_frame" as optical.
+  const bool have_optical_frame =
+    !camera_optical_frame_.empty() || isOpticalFrameName(camera_info_frame_);
   const std::string projection_frame =
-    have_optical_frame ? camera_optical_frame_ : camera_info_frame_;
+    camera_optical_frame_.empty() ? camera_info_frame_ : camera_optical_frame_;
   if (projection_frame.empty())
   {
     RCLCPP_WARN_THROTTLE(logger_, *clock_, 2000,

@@ -491,3 +491,49 @@ int main(int argc, char ** argv)
   rclcpp::shutdown();
   return rc;
 }
+
+// Regression (sim-eval): CameraInfo already in a REP-103 optical frame and camera_optical_frame left
+// empty. Optical point (0.5, 0, 2) must hit pixel (75, 50) directly; the old code swapped the axes a
+// second time ("projected twice") and the point landed behind the image plane / on the wrong pixel.
+TEST_F(ProjectionBufferTest, OpticalCameraInfoFrameIsNotSwappedTwice)
+{
+  tf_buffer_->setTransform(tf("odom", "lidar_frame", 0, 0, 0), "test", true);
+  tf_buffer_->setTransform(tf("odom", "camera_optical_frame", 0, 0, 0), "test", true);
+  auto buf = makeBuffer();  // camera_optical_frame = ""
+  buf->setCameraInfo(makeCameraInfo("camera_optical_frame"));
+  auto mask = makeMask({{75, 50}});
+  auto conf = mask;
+  conf.data.assign(conf.data.size(), 255);
+  auto cloud = makeCloud("lidar_frame", {{0.5f, 0.0f, 2.0f}});
+
+  buf->bufferSegmentation(cloud, mask, conf);
+
+  size_t n_tiles;
+  int first_class;
+  inspectTileMap(*buf, n_tiles, first_class);
+  EXPECT_EQ(n_tiles, 1u);
+  EXPECT_EQ(first_class, 255);
+}
+
+TEST(SegmentationBufferStatic, OpticalFrameNames)
+{
+  EXPECT_TRUE(SegmentationBuffer::isOpticalFrameName("camera_optical_frame"));
+  EXPECT_TRUE(SegmentationBuffer::isOpticalFrameName("cam_optical"));
+  EXPECT_FALSE(SegmentationBuffer::isOpticalFrameName("rgb_camera_frame"));
+  EXPECT_FALSE(SegmentationBuffer::isOpticalFrameName(""));
+}
+
+// Regression (sim-eval): clear_costmap -> layer reset() must drop buffered tiles.
+TEST_F(ProjectionBufferTest, TileMapClearDropsObservations)
+{
+  addCoLocatedFrames();
+  auto buf = makeBuffer();
+  buf->setCameraInfo(makeCameraInfo("rgb_camera_frame"));
+  auto mask = makeMask({{75, 50}});
+  auto conf = mask;
+  conf.data.assign(conf.data.size(), 255);
+  buf->bufferSegmentation(makeCloud("lidar_frame", {{2.0f, -0.5f, 0.0f}}), mask, conf);
+  ASSERT_EQ(buf->getSegmentationTileMap()->size(), 1u);
+  buf->getSegmentationTileMap()->clear();
+  EXPECT_EQ(buf->getSegmentationTileMap()->size(), 0u);
+}

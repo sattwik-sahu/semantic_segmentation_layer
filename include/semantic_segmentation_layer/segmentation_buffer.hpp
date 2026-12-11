@@ -483,6 +483,14 @@ class SegmentationTileMap {
         void setPreferMaxClassId(bool prefer) { prefer_max_class_id_ = prefer; }
 
         /**
+         * @brief Drops every buffered observation (used by the layer's reset(), i.e. clear_costmap).
+         */
+        void clear() { tile_map_.clear(); }
+
+        /** @brief Number of tiles currently holding observations. */
+        size_t size() const { return tile_map_.size(); }
+
+        /**
          * @brief Removes observations older than the decay time from all tiles.
          * @param current_time The current time for comparison.
          */
@@ -845,6 +853,19 @@ class SegmentationBuffer
     SegmentationTileMap::SharedPtr getSegmentationTileMap()
     {
         return temporal_tile_map_;
+    }
+
+    /**
+     * @brief True when CameraInfo's frame already follows REP 103 (name ends in "optical_frame" or
+     *        "_optical"), so the physical->optical axis swap must NOT be applied again.
+     */
+    static bool isOpticalFrameName(const std::string& frame)
+    {
+        auto ends_with = [&frame](const std::string& suffix) {
+            return frame.size() >= suffix.size() &&
+                   frame.compare(frame.size() - suffix.size(), suffix.size(), suffix) == 0;
+        };
+        return ends_with("optical_frame") || ends_with("_optical");
     }
 
     CostHeuristicParams getCostForClassId(uint8_t class_id)
